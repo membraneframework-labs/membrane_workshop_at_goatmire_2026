@@ -107,18 +107,21 @@ const buildup = (lines, n, cls = 'math') =>
 const numbered = (lines, n) =>
   `<div class="list">${lines.map((l, i) => `<div class="${i < n ? '' : 'hidden'}"><span class="n">${i + 1}</span>${l}</div>`).join('')}</div>`
 
-async function render(graphics, outDir, extra, extraCss = '') {
+// opts.variants: which of 'on-card' / 'no-card' to render; opts.flat: write straight into outDir
+async function render(graphics, outDir, extra, extraCss = '', opts = {}) {
+  const variants = opts.variants || ['on-card', 'no-card']
   const browser = await chromium.launch()
   const page = await browser.newPage({ deviceScaleFactor: SCALE, viewport: { width: 2400, height: 1600 } })
-  for (const variant of ['on-card', 'no-card']) {
-    fs.mkdirSync(path.join(outDir, variant), { recursive: true })
+  for (const variant of variants) {
+    const dir = opts.flat ? outDir : path.join(outDir, variant)
+    fs.mkdirSync(dir, { recursive: true })
     for (const [name, html] of graphics) {
       await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${css}${extraCss}</style></head>
         <body><div class="wrap ${variant === 'on-card' ? '' : 'tight'}"><div class="g ${variant === 'on-card' ? 'card' : 'bare'}">${html}</div></div></body></html>`)
       await page.evaluate(() => document.fonts.ready)
       const el = await page.$('.wrap')
-      await el.screenshot({ path: path.join(outDir, variant, `${name}.png`), omitBackground: true })
-      process.stdout.write(`${variant}/${name}.png\n`)
+      await el.screenshot({ path: path.join(dir, `${name}.png`), omitBackground: true })
+      process.stdout.write(path.relative(outDir, path.join(dir, name + '.png')) + '\n')
     }
   }
   if (extra) await extra(browser, outDir)

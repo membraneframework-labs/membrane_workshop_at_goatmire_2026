@@ -86,6 +86,25 @@ const css = `
 .hlC .box.hl small { opacity:.9; }
 .hlC .box:not(.hl), .hlC .stream, .hlC .varrow, .hlC .vmerge { opacity:.7; }
 
+/* the first bytes of the IVF file, drawn under video.ivf (montage review) */
+.anat { display:flex; flex-direction:column; width:1108px; }
+.zoom { display:block; }
+.ivfpanel { box-sizing:border-box; width:1108px; border:2px solid var(--navy); border-radius:12px; background:#fff; padding:26px 0 22px; display:flex; justify-content:center; }
+.ivfbytes { display:flex; align-items:flex-start; gap:10px; }
+.seg { display:flex; flex-direction:column; align-items:center; }
+.seg .cs { display:flex; gap:4px; }
+.seg .c { width:40px; height:52px; border-radius:6px; background:var(--c); box-sizing:border-box; }
+.seg .c.w { border:2px solid #cfd6e8; }
+.seg .br { align-self:stretch; height:10px; margin-top:8px; border:2px solid var(--navy); border-top:none; border-radius:0 0 6px 6px; }
+.seg .lb { margin-top:8px; font-size:21px; line-height:1.3; font-weight:600; color:var(--navy); text-align:center; white-space:nowrap; }
+.seg .lb span { display:block; font-weight:400; opacity:.75; }
+.ivfbytes .more { height:52px; display:flex; align-items:center; gap:7px; margin-left:6px; }
+.ivfbytes .more i { width:9px; height:9px; border-radius:50%; background:var(--navy); opacity:.55; }
+
+/* the mux diagram with the interleaved strip under it (montage review) */
+.muxil { display:flex; flex-direction:column; align-items:center; gap:70px; }
+.muxil .il { zoom:.87; }
+
 /* what is inside the file */
 .files { display:flex; gap:44px; align-items:flex-start; }
 .file { display:flex; flex-direction:column; align-items:center; }
@@ -225,6 +244,35 @@ const fileAnatomy = n => {
   </div>`
 }
 
+// ---------- 04, montage review: video.ivf with a simplified map of its first bytes ----------
+// One tile stands for 4 bytes, so the 32-byte file header is 8 tiles and the 12-byte frame
+// header is 3 (size, then the timestamp). The colours are the ones of 05-ivf-header.
+const FH = '#87cce8', SIZE = '#ffd6a8', TS = '#ffe8c8', DATA = '#ffffff'
+const IVFSEGS = [
+  [Array(8).fill(FH), 'file header', '32 bytes'],
+  [[SIZE, TS, TS], 'frame header', '12 bytes'],
+  [Array(4).fill(DATA), 'frame', ''],
+  [[SIZE, TS, TS], 'frame header', '12 bytes'],
+  [Array(4).fill(DATA), 'frame', ''],
+]
+const ivfBytes = '<div class="ivfbytes">' + IVFSEGS.map(([cells, label, sub]) =>
+  '<div class="seg"><div class="cs">' +
+  cells.map(c => '<div class="c' + (c === DATA ? ' w' : '') + '" style="--c:' + c + '"></div>').join('') +
+  '</div><div class="br"></div><div class="lb">' + label + (sub ? '<span>' + sub + '</span>' : '') + '</div></div>').join('') +
+  '<div class="more"><i></i><i></i><i></i></div></div>'
+// zoom lines from the bottom corners of the video.ivf page (x 384 to 724) to the panel below
+const zoom = '<svg class="zoom" width="1108" height="56" viewBox="0 0 1108 56">' +
+  '<line x1="386" y1="0" x2="8" y2="56" stroke="' + colors.navy + '" stroke-width="2" stroke-dasharray="7 7"/>' +
+  '<line x1="722" y1="0" x2="1100" y2="56" stroke="' + colors.navy + '" stroke-width="2" stroke-dasharray="7 7"/></svg>'
+const ivfAnatomy = '<div class="anat">' + fileAnatomy(2) + zoom + '<div class="ivfpanel">' + ivfBytes + '</div></div>'
+
+// ---------- 06 + 07, montage review: the mux diagram, then the interleaved strip under it ----------
+// Two images of the same size. In step 1 the strip is hidden but keeps its space, so the
+// diagram stays in place on the cut. No caption.
+const interleavedBare = interleaved.replace(/<div class="caption">[^<]*<\/div>/, '')
+const muxThenInterleaved = step => '<div class="muxil"><div>' + mux + '</div>' +
+  '<div class="il' + (step === 1 ? ' hidden' : '') + '">' + interleavedBare + '</div></div>'
+
 // ---------- 11 takeaway ----------
 const takeaway = `<div class="big">Codec: how the media is compressed.<br>Container: how the streams are packaged.</div>
 <div class="big muted" style="margin-top:18px">A muxer puts streams in, a demuxer takes them out.</div>`
@@ -244,8 +292,25 @@ const graphics = [
   ['11-takeaway', takeaway],
 ]
 
-render(graphics, OUT, null, css)
-if (process.argv.includes('--preview')) {
-  render([['hl-A-navy-fill', pipeline('ivf', 'hlA')], ['hl-B-dim-others', pipeline('ivf', 'hlB')], ['hl-C-navy-and-dim', pipeline('ivf', 'hlC')]],
-    path.join(OUT, '_preview'), null, css)
+// ---------- montage review ----------
+// Versions for the edit, where an overlay sits bare on the dark, blurred video: everything that
+// is navy on the white card (borders, text) becomes light blue. The small tiles keep their colours.
+//   cd presentation && NODE_PATH=node_modules node ../youtube/02-containers/graphics/render.cjs --montage
+const MONTAGE = path.resolve(__dirname, '..', 'montage-review')
+const darkCss = css +
+  '\n.strip .ts, .strip .legend, .strip .caption { color:var(--blue); }' +
+  '\n.strip .caption { opacity:.85; }' +
+  '\n.s2 .cells, .s3 .cells, .s4 .cells { border-color:var(--blue); }\n'
+const montage = graphics.filter(([name]) => name.startsWith('02-bytes'))
+  .concat([['04-inside-the-file-2-ivf-bytes', ivfAnatomy],
+    ['06-mux-then-interleaved-1', muxThenInterleaved(1)], ['06-mux-then-interleaved-2', muxThenInterleaved(2)]])
+
+if (process.argv.includes('--montage')) {
+  render(montage, MONTAGE, null, darkCss, { variants: ['no-card'], flat: true })
+} else {
+  render(graphics, OUT, null, css)
+  if (process.argv.includes('--preview')) {
+    render([['hl-A-navy-fill', pipeline('ivf', 'hlA')], ['hl-B-dim-others', pipeline('ivf', 'hlB')], ['hl-C-navy-and-dim', pipeline('ivf', 'hlC')]],
+      path.join(OUT, '_preview'), null, css)
+  }
 }
